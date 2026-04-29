@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>塑蓋廠不良率 OCR 辨識</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+      background: #f0f4f8;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+
+    .card {
+      background: #fff;
+      border-radius: 16px;
+      box-shadow: 0 4px 24px rgba(0,0,0,.10);
+      padding: 40px;
+      width: 100%;
+      max-width: 520px;
+    }
+
+    h1 {
+      font-size: 20px;
+      font-weight: 700;
+      color: #1a2540;
+      margin-bottom: 4px;
+    }
+    .subtitle {
+      font-size: 13px;
+      color: #8a94a6;
+      margin-bottom: 32px;
+    }
+
+    /* 拖放區域 */
+    .drop-zone {
+      border: 2px dashed #c5cedd;
+      border-radius: 12px;
+      padding: 40px 20px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color .2s, background .2s;
+      position: relative;
+    }
+    .drop-zone:hover, .drop-zone.drag-over {
+      border-color: #4a90d9;
+      background: #f0f7ff;
+    }
+    .drop-zone input[type="file"] {
+      position: absolute;
+      inset: 0;
+      opacity: 0;
+      cursor: pointer;
+    }
+    .drop-icon { font-size: 40px; margin-bottom: 12px; }
+    .drop-text { font-size: 15px; color: #4a5568; font-weight: 500; }
+    .drop-hint { font-size: 12px; color: #a0aab4; margin-top: 4px; }
+
+    /* 預覽 */
+    #preview-wrap {
+      display: none;
+      margin-top: 20px;
+      text-align: center;
+    }
+    #preview-img {
+      max-width: 100%;
+      max-height: 260px;
+      border-radius: 8px;
+      border: 1px solid #e2e8f0;
+    }
+    #filename {
+      font-size: 13px;
+      color: #4a5568;
+      margin-top: 8px;
+    }
+
+    /* 按鈕 */
+    #btn-ocr {
+      display: none;
+      width: 100%;
+      margin-top: 24px;
+      padding: 14px;
+      background: #2563eb;
+      color: #fff;
+      font-size: 16px;
+      font-weight: 600;
+      border: none;
+      border-radius: 10px;
+      cursor: pointer;
+      transition: background .2s;
+    }
+    #btn-ocr:hover:not(:disabled) { background: #1d4ed8; }
+    #btn-ocr:disabled { background: #93b4f0; cursor: not-allowed; }
+
+    /* 進度 */
+    #progress-wrap {
+      display: none;
+      margin-top: 24px;
+    }
+    .progress-bar-bg {
+      background: #e9eef5;
+      border-radius: 999px;
+      height: 8px;
+      overflow: hidden;
+    }
+    .progress-bar-fill {
+      height: 100%;
+      background: #2563eb;
+      border-radius: 999px;
+      transition: width .4s ease;
+      width: 0%;
+    }
+    #progress-msg {
+      font-size: 13px;
+      color: #4a5568;
+      margin-top: 8px;
+      text-align: center;
+    }
+
+    /* 結果 */
+    #result-wrap {
+      display: none;
+      margin-top: 24px;
+      padding: 16px 20px;
+      border-radius: 10px;
+      text-align: center;
+    }
+    #result-wrap.success {
+      background: #f0fdf4;
+      border: 1px solid #86efac;
+    }
+    #result-wrap.error {
+      background: #fff5f5;
+      border: 1px solid #fca5a5;
+    }
+    #result-msg {
+      font-size: 14px;
+      font-weight: 600;
+      margin-bottom: 12px;
+    }
+    .success #result-msg { color: #16a34a; }
+    .error   #result-msg { color: #dc2626; }
+
+    #btn-download {
+      display: none;
+      padding: 10px 28px;
+      background: #16a34a;
+      color: #fff;
+      font-size: 15px;
+      font-weight: 600;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: background .2s;
+    }
+    #btn-download:hover { background: #15803d; }
+
+    #btn-reset {
+      display: block;
+      width: 100%;
+      margin-top: 12px;
+      padding: 10px;
+      background: transparent;
+      color: #8a94a6;
+      font-size: 13px;
+      border: none;
+      cursor: pointer;
+      text-decoration: underline;
+    }
+  </style>
+</head>
+<body>
+<div class="card">
+  <h1>塑蓋廠不良率 OCR 辨識</h1>
+  <p class="subtitle">上傳紙本記錄表照片，自動辨識並產生 Excel</p>
+
+  <div class="drop-zone" id="drop-zone">
+    <input type="file" id="file-input" accept="image/*" />
+    <div class="drop-icon">📷</div>
+    <div class="drop-text">點擊選擇圖片或拖放至此</div>
+    <div class="drop-hint">支援 JPG、PNG，建議拍攝清晰、平整</div>
+  </div>
+
+  <div id="preview-wrap">
+    <img id="preview-img" src="" alt="預覽" />
+    <div id="filename"></div>
+  </div>
+
+  <button id="btn-ocr" onclick="startOCR()">開始辨識</button>
+
+  <div id="progress-wrap">
+    <div class="progress-bar-bg">
+      <div class="progress-bar-fill" id="progress-fill"></div>
+    </div>
+    <div id="progress-msg">準備中...</div>
+  </div>
+
+  <div id="result-wrap">
+    <div id="result-msg"></div>
+    <button id="btn-download" onclick="downloadExcel()">⬇ 下載 Excel</button>
+    <button id="btn-reset" onclick="reset()">重新上傳</button>
+  </div>
+</div>
+
+<script>
+  const API = "https://cap-ocr-api-65578120182.asia-east1.run.app";
+  let selectedFile = null;
+  let excelBlob = null;
+
+  const fileInput  = document.getElementById("file-input");
+  const dropZone   = document.getElementById("drop-zone");
+  const previewWrap= document.getElementById("preview-wrap");
+  const previewImg = document.getElementById("preview-img");
+  const filenameEl = document.getElementById("filename");
+  const btnOCR     = document.getElementById("btn-ocr");
+  const progressWrap = document.getElementById("progress-wrap");
+  const progressFill = document.getElementById("progress-fill");
+  const progressMsg  = document.getElementById("progress-msg");
+  const resultWrap = document.getElementById("result-wrap");
+  const resultMsg  = document.getElementById("result-msg");
+  const btnDownload= document.getElementById("btn-download");
+
+  fileInput.addEventListener("change", e => handleFile(e.target.files[0]));
+  dropZone.addEventListener("dragover", e => { e.preventDefault(); dropZone.classList.add("drag-over"); });
+  dropZone.addEventListener("dragleave", () => dropZone.classList.remove("drag-over"));
+  dropZone.addEventListener("drop", e => {
+    e.preventDefault();
+    dropZone.classList.remove("drag-over");
+    handleFile(e.dataTransfer.files[0]);
+  });
+
+  function handleFile(file) {
+    if (!file || !file.type.startsWith("image/")) return;
+    selectedFile = file;
+    const url = URL.createObjectURL(file);
+    previewImg.src = url;
+    filenameEl.textContent = file.name;
+    previewWrap.style.display = "block";
+    btnOCR.style.display = "block";
+    resultWrap.style.display = "none";
+    excelBlob = null;
+  }
+
+  function setProgress(pct, msg) {
+    progressFill.style.width = pct + "%";
+    progressMsg.textContent = msg;
+  }
+
+  async function startOCR() {
+    if (!selectedFile) return;
+
+    btnOCR.disabled = true;
+    progressWrap.style.display = "block";
+    resultWrap.style.display = "none";
+    excelBlob = null;
+
+    setProgress(10, "上傳圖片中...");
+
+    const formData = new FormData();
+    formData.append("image", selectedFile);
+
+    // 模擬進度（OCR 需要時間）
+    const steps = [
+      [30, "OCR 辨識中..."],
+      [60, "解析表格欄位..."],
+      [80, "比對品名資料庫..."],
+      [90, "產生 Excel 檔案..."],
+    ];
+    let stepIdx = 0;
+    const timer = setInterval(() => {
+      if (stepIdx < steps.length) {
+        setProgress(...steps[stepIdx++]);
+      }
+    }, 2000);
+
+    try {
+      const res = await fetch(`${API}/ocr`, {
+        method: "POST",
+        body: formData,
+      });
+
+      clearInterval(timer);
+
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({ error: "伺服器錯誤" }));
+        throw new Error(err.error || `HTTP ${res.status}`);
+      }
+
+      excelBlob = await res.blob();
+      setProgress(100, "完成！");
+
+      resultWrap.className = "success";
+      resultMsg.textContent = "✅ 辨識完成，請下載 Excel 確認結果";
+      btnDownload.style.display = "inline-block";
+
+    } catch (err) {
+      clearInterval(timer);
+      setProgress(0, "");
+      resultWrap.className = "error";
+      resultMsg.textContent = "❌ 辨識失敗：" + err.message;
+      btnDownload.style.display = "none";
+    }
+
+    resultWrap.style.display = "block";
+    btnOCR.disabled = false;
+  }
+
+  function downloadExcel() {
+    if (!excelBlob) return;
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(excelBlob);
+    a.download = "不良率紀錄.xlsx";
+    a.click();
+  }
+
+  function reset() {
+    selectedFile = null;
+    excelBlob = null;
+    fileInput.value = "";
+    previewWrap.style.display = "none";
+    btnOCR.style.display = "none";
+    progressWrap.style.display = "none";
+    resultWrap.style.display = "none";
+    progressFill.style.width = "0%";
+  }
+</script>
+</body>
+</html>

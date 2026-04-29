@@ -1,0 +1,16 @@
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.xlsx
+*.xls
+output/
+uploads/
+run_ocr.py
+parse_and_fill.py
+create_template.py
+ocr_to_excel.py
+result.xlsx
+*.jpg
+*.png
+*.jpeg
